@@ -69,11 +69,16 @@ main{gap:8px}
 @keyframes halo{from{transform:scale(.2)}to{transform:scale(2);opacity:0}}
 textarea{width:100%;min-height:80px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:8px;font:12px ui-monospace,monospace;user-select:text;-webkit-user-select:text}
 .row.btns button{padding:8px 6px}
+.clocks{display:flex;gap:8px;align-items:center;justify-content:space-between;font-variant-numeric:tabular-nums;font-weight:500}
+.clocks span{flex:1}.clocks .low{color:var(--rose2);font-weight:600}.clocks button{min-height:34px;padding:4px 12px;font-size:13px}
+main,#over{transition:transform .5s ease .15s}
+body.turned main,body.turned #over{transform:rotate(180deg)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <main>
   <div class="row"><h2 class="grow" style="font-size:1.15rem">Kings Corner</h2><button id="bSound" aria-label="Sound on or off">🔊</button><button id="bRules">Rules</button><button id="bMenu">Menu</button></div>
   <div class="bar" id="bar" aria-live="polite"></div>
+  <div class="clocks"><span id="cGame">Game 0:00</span><span id="cTurn">Turn 3:00</span><button id="bResign">Resign</button></div>
   <section class="panel" id="panTop"></section>
   <div id="boardwrap"><svg id="board" viewBox="-212 -6 424 432" role="group" aria-label="Game board"><g id="tiles"></g><g id="marks"></g><g id="pieces"></g><g id="fx"></g></svg></div>
   <section class="panel" id="panBot"></section>
@@ -332,9 +337,43 @@ const icon=v=>`<svg viewBox="-23 -31 46 56" aria-hidden="true">${art(v,false)}</
 /* ===== Sound ===== */
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 let soundOn=store.get('kc-sound')!=='off',ac=null;
-function wake(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}}
-document.addEventListener('pointerdown',wake);
+function wake(){
+  try{
+    /* without this, the iPhone silent switch mutes web game sound */
+    if(navigator.audioSession)navigator.audioSession.type=soundOn?'playback':'auto';
+    if(!soundOn)return;
+    if(!ac||ac.state==='closed')ac=new (window.AudioContext||window.webkitAudioContext)();
+    if(ac.state!=='running')ac.resume().catch(()=>{});
+  }catch(e){}
+}
+/* iPhone only unlocks audio when a tap finishes, not when it starts */
+for(const ev of ['pointerup','touchend','click','keydown'])document.addEventListener(ev,wake,true);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ac)wake()});
 const NOTES={move:[[440,0,.08]],summon:[[330,0,.07],[495,.06,.1]],capture:[[180,0,.12],[110,.07,.2]],promote:[[523,0,.1],[659,.09,.1],[784,.18,.18]],turn:[[587,0,.07],[880,.08,.1]],win:[[523,0,.15],[659,.15,.15],[784,.3,.15],[1047,.45,.4]]};
+/* ===== Background music: an original 32-beat medieval-style loop, synthesised here ===== */
+let musicOn=store.get('kc-music')!=='off', bus=null, beat=0, nextAt=0;
+/* MIDI note numbers, one per half-second beat; 0 = rest. D Dorian. */
+const TUNE=[62,65,69,67, 65,64,62,0, 67,69,71,69, 67,65,64,0, 69,72,74,72, 71,69,67,69, 65,67,64,60, 62,0,62,0];
+const BASS=[50,48,43,45, 50,43,48,50];
+function voice(midi,at,len,type,vol){
+  const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=440*Math.pow(2,(midi-69)/12);
+  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+.03);g.gain.exponentialRampToValueAtTime(.0008,at+len);
+  o.connect(g);g.connect(bus);o.start(at);o.stop(at+len+.02);
+}
+function playMusic(){
+  if(!musicOn||!soundOn||!ac||ac.state!=='running'||document.hidden)return;
+  if(!bus){bus=ac.createGain();bus.connect(ac.destination)}
+  if(nextAt<ac.currentTime)nextAt=ac.currentTime+.05;
+  while(nextAt<ac.currentTime+.8){
+    if(TUNE[beat])voice(TUNE[beat],nextAt,.62,'triangle',.05);
+    if(beat%4===0){const root=BASS[beat/4];voice(root,nextAt,1.9,'sine',.045);voice(root+7,nextAt,1.9,'sine',.025)}
+    beat=(beat+1)%TUNE.length;nextAt+=.5;
+  }
+}
+/* cut anything already queued */
+function stopMusic(){if(bus){bus.disconnect();bus=null}nextAt=0}
+setInterval(playMusic,200);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMusic()});
 function sfx(n){
   if(!soundOn||!ac)return;
   for(const [f,at,len] of NOTES[n]){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+len)}
@@ -349,9 +388,57 @@ const SIDE=['Rose','Sky'], LEVEL=['Easy','Medium','Hard','Expert'];
 const isBot=p=>G.kind==='bot'&&p===1;
 const remote=()=>G.kind==='net'||G.kind==='msg';
 const myTurn=()=>!remote()?!isBot(G.cur):G.cur===G.me&&G.joined;
-function fresh(kind,extra){return Object.assign({kind,b:startBoard(),cur:0,f:0,start:startBoard(),path:[],lastTurn:null,history:{},over:false,me:0,n:0,joined:true,level:0},extra)}
+function fresh(kind,extra){return Object.assign({kind,b:startBoard(),cur:0,f:0,start:startBoard(),path:[],lastTurn:null,history:{},over:false,me:0,n:0,joined:true,level:0,tt:1,gameMs:0,turnMs:0,t0:0,ts:0,res:null},extra)}
 const save=()=>{if(G&&G.kind!=='net'&&!G.over)store.set(G.kind==='msg'?'kc3-msg':'kc3',JSON.stringify(G))};
 const load=k=>{try{const s=JSON.parse(store.get(k));return s&&s.b&&s.b.length===49&&!s.over?s:null}catch(e){return null}};
+
+/* ===== Clocks: game time counts up, each turn counts down from 3 minutes ===== */
+const LIMIT=180000, GRACE=10000;
+let timerOn=store.get('kc-timer')!=='off', rotateOn=store.get('kc-rotate')==='on';
+/* online and message games keep the choice made by whoever started them */
+const timed=()=>G.kind==='net'||G.kind==='msg'?G.tt!==0:timerOn;
+function applyRotation(){
+  const on=!!(rotateOn&&G&&G.kind==='local'&&G.cur===1);
+  if(document.body.classList.contains('turned')===on)return;
+  document.body.classList.toggle('turned',on);
+  window.scrollTo(0,on?document.documentElement.scrollHeight:0);
+}
+const clock=ms=>{const t=Math.max(0,Math.round(ms/1000));return `${t/60|0}:${String(t%60).padStart(2,'0')}`};
+const turnUsed=()=>G.kind==='net'?(G.ts?Date.now()-G.ts:0):G.turnMs;
+const gameUsed=()=>G.kind==='net'?(G.t0?(G.over?G.ts:Date.now())-G.t0:0):G.gameMs;
+let last=Date.now(),warned=false;
+function paintClocks(){
+  if(!G)return;
+  const left=Math.max(0,LIMIT-(G.over?0:turnUsed()));
+  $('cGame').textContent='Game '+clock(gameUsed());
+  $('cTurn').textContent=!timed()?'No turn limit':G.over?'Turn –':'Turn '+clock(Math.min(left,LIMIT));
+  $('cTurn').classList.toggle('low',timed()&&!G.over&&left<=30000);
+  $('bResign').disabled=!!G.over||(remote()?!G.joined:busy);
+}
+function tick(){
+  const now=Date.now(),dt=now-last;last=now;
+  if(!G||G.over){return paintClocks()}
+  /* solo, shared-screen and message games pause while a menu is open or the app is hidden */
+  if(G.kind!=='net'&&$('over').hidden&&!document.hidden&&dt<2000&&(G.kind!=='msg'||G.cur===G.me)){
+    G.gameMs+=dt;if(!busy||isBot(G.cur))G.turnMs+=dt;
+  }
+  paintClocks();
+  if(!timed()||busy||isBot(G.cur))return;
+  const used=turnUsed();
+  if(myTurn()){
+    if(used>=LIMIT-30000&&used<LIMIT&&!warned){warned=true;sfx('turn')}
+    if(used>=LIMIT)timeUp();
+  }else if(G.kind==='net'&&G.joined&&used>=LIMIT+GRACE)timeUp();
+}
+/* actions already taken stand; with none, the turn is skipped */
+function timeUp(){hide();endTurn();$('status').textContent='Time ran out, so the turn passed.'}
+function resign(){
+  if(G.over)return;
+  const loser=G.kind==='bot'?0:remote()?G.me:G.cur;
+  if(G.kind==='net')return netResign(loser);
+  G.res=loser;G.over=true;G.n++;busy=false;sel=null;game++;
+  store.del(G.kind==='msg'?'kc3-msg':'kc3');hide();redraw();render();result();
+}
 
 /* ===== Board ===== */
 function el(tag,attrs,parent){const e=document.createElementNS(NSVG,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e}
@@ -406,7 +493,7 @@ function perform(a){
   save();render();
 }
 function finish(){
-  G.over=true;G.lastTurn={before:G.start,path:G.path,p:G.cur};G.n++;
+  G.over=true;G.lastTurn={before:G.start,path:G.path,p:G.cur};G.n++;if(G.kind==='net')G.ts=Date.now();
   if(G.kind!=='net')store.del(G.kind==='msg'?'kc3-msg':'kc3');
   render();const g=game;
   if(G.kind==='net')sendTurn();
@@ -420,11 +507,11 @@ function tap(i){
   const v=G.b[i];sel=v&&own(v)===G.cur&&sel!==i?i:null;render();
 }
 function startTurn(){
-  G.f=0;G.start=G.b.slice();G.path=[];if(!remote())G.history[key(G.b)]=(G.history[key(G.b)]||0)+1;sel=null;summoning=false;save();render();
+  G.turnMs=0;warned=false;G.f=0;G.start=G.b.slice();G.path=[];if(!remote())G.history[key(G.b)]=(G.history[key(G.b)]||0)+1;sel=null;summoning=false;save();render();
   if(isBot(G.cur))botTurn();
 }
 function endTurn(){
-  G.lastTurn={before:G.start,path:G.path,p:G.cur};G.n++;G.cur=1-G.cur;sfx('turn');startTurn();
+  G.lastTurn={before:G.start,path:G.path,p:G.cur};G.n++;G.cur=1-G.cur;if(G.kind==='net')G.ts=Date.now();sfx('turn');startTurn();
   if(G.kind==='net')sendTurn();
   if(G.kind==='msg')codeSheet();
 }
@@ -439,6 +526,7 @@ async function botTurn(){
 
 /* ===== Screen ===== */
 function render(){
+  applyRotation();
   const acts=G.over?[]:legal(), mine=!G.over&&!busy&&myTurn(), s=score(G.b);
   const names=G.kind==='bot'?['You',LEVEL[G.level]+' computer']:remote()?[G.me===0?'You':'Friend',G.me===1?'You':'Friend']:['Rose','Sky'];
   const bottom=flip?1:0;
@@ -464,7 +552,7 @@ function render(){
   $('bReplay').disabled=busy||!G.lastTurn||!G.lastTurn.path.length;
   $('bEnd').disabled=!mine||(!G.f&&acts.length>0);$('bEnd').textContent=mine&&!acts.length&&!G.f?'Pass':'End turn';
   let msg;
-  if(G.over)msg='All four corners are filled.';
+  if(G.over)msg=G.res!=null?`${SIDE[G.res]} resigned.`:'All four corners are filled.';
   else if(remote()&&!G.joined)msg=`Game ${G.room}: waiting for your friend to join`;
   else if(remote()&&G.cur!==G.me)msg=G.kind==='net'?`Game ${G.room}: your friend's turn`:'Waiting for your friend’s code (Menu → Play by message)';
   else if(isBot(G.cur))msg=`The ${LEVEL[G.level]} computer is thinking…`;
@@ -486,7 +574,12 @@ function menu(){
   <button data-a="new" data-m="-1">Two players, one screen</button>
   <button data-a="online">Play online (live)</button><button data-a="msg">Play by message</button>
   <p class="center">Or play the computer</p>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${LEVEL.map((l,m)=>`<button data-a="new" data-m="${m}">${l}</button>`).join('')}</div>`);
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${LEVEL.map((l,m)=>`<button data-a="new" data-m="${m}">${l}</button>`).join('')}</div>
+  <p class="center">Settings</p>
+  <button data-a="timer" aria-pressed="${timerOn}" class="${timerOn?'on':''}">3-minute turn timer: ${timerOn?'On':'Off'}</button>
+  <button data-a="music" aria-pressed="${musicOn}" class="${musicOn?'on':''}">Background music: ${musicOn?'On':'Off'}</button>
+  <button data-a="rotate" aria-pressed="${rotateOn}" class="${rotateOn?'on':''}">Rotate screen each turn: ${rotateOn?'On':'Off'}</button>
+  <p class="center" style="font-size:12px;color:var(--soft)">Rotation is for two players on one screen. An online or message game keeps the timer setting it started with.</p>`);
 }
 function rules(){
   show(`<h2>How to play</h2><p>Hold the most victory points in the corners when all four are filled.</p>
@@ -498,15 +591,15 @@ function rules(){
   <button class="go" data-a="close">Got it</button>`);
 }
 function result(){
-  const s=score(G.b),w=s[0]===s[1]?-1:s[0]>s[1]?0:1;
+  const s=score(G.b),w=G.res!=null?1-G.res:s[0]===s[1]?-1:s[0]>s[1]?0:1;
   const you=G.kind==='bot'?0:remote()?G.me:null;
   const title=w<0?'A draw':you===null?`${SIDE[w]} wins`:w===you?'You win':G.kind==='bot'?'The computer wins':'Your friend wins';
-  const code=G.kind==='msg'&&G.lastTurn.p===G.me?'<button data-a="code">Send the final move</button>':'';
+  const code=G.kind==='msg'&&(G.res!=null?G.res===G.me:G.lastTurn.p===G.me)?'<button data-a="code">Send the final move</button>':'';
   show(`<h1>${title}</h1><div class="duo">${w===1?'':`<span class="bob">${icon(6)}</span>`}${w===0?'':`<span class="bob">${icon(12)}</span>`}</div>
-  <p class="center">Rose ${s[0]} VP · Sky ${s[1]} VP</p>${code}
+  <p class="center">${G.res!=null?SIDE[G.res]+' resigned':`Rose ${s[0]} VP · Sky ${s[1]} VP`}<br>Game time ${clock(gameUsed())}</p>${code}
   <button class="go" data-a="close">View the board</button><button data-a="menu">Menu</button>`);
 }
-function begin(state){game++;stopWatch();G=state;busy=false;sel=null;summoning=false;redraw();render()}
+function begin(state){game++;stopWatch();G=state;warned=false;busy=false;sel=null;summoning=false;redraw();render();paintClocks()}
 function newGame(m){
   const first=Math.random()<0.5?0:1;
   begin(fresh(m<0?'local':'bot',{cur:first,level:Math.max(m,0)}));busy=true;const g=game;
@@ -527,11 +620,11 @@ function validTurn(t){
   for(const a of t.path){if(!a||!actions(b,t.p,f).some(x=>x.type===a.type&&x.from===a.from&&x.to===a.to))return false;b=apply(b,a,t.p);f|=FLAG[a.type]}
   return true;
 }
-const validState=d=>!!d&&validBoard(d.b)&&(d.cur===0||d.cur===1)&&Number.isInteger(d.n)&&(!d.lastTurn||validTurn(d.lastTurn));
+const validState=d=>!!d&&validBoard(d.b)&&(d.cur===0||d.cur===1)&&Number.isInteger(d.n)&&(!d.lastTurn||validTurn(d.lastTurn))&&(d.res==null||d.res===0||d.res===1);
 /* show a position received from the other player, animating their turn */
 async function receive(d){
-  const g=game;G.b=d.b.slice();G.cur=d.cur;G.n=d.n;G.lastTurn=d.lastTurn||null;G.over=!!isOver(G.b);G.f=0;G.path=[];G.start=G.b.slice();sel=null;summoning=false;
-  if(G.lastTurn&&G.lastTurn.path.length){redraw(G.lastTurn.before);await replay()}else{redraw();render()}
+  const g=game;G.b=d.b.slice();G.cur=d.cur;G.n=d.n;G.lastTurn=d.lastTurn||null;G.res=d.res==null?null:d.res;G.over=G.res!=null||!!isOver(G.b);G.ts=d.ts||0;G.t0=d.t0||G.t0;G.gameMs=d.g||G.gameMs;G.turnMs=0;warned=false;G.f=0;G.path=[];G.start=G.b.slice();sel=null;summoning=false;
+  if(G.res==null&&G.lastTurn&&G.lastTurn.path.length){redraw(G.lastTurn.before);await replay()}else{redraw();render()}
   if(g!==game)return;save();
   if(G.over){if(G.kind==='msg')store.del('kc3-msg');sfx('win');result()}else if(G.cur===G.me)sfx('turn');
 }
@@ -557,13 +650,28 @@ async function call(method,id,body){
 }
 /* a stored game is {rose, sky, s: state as text} */
 const parse=doc=>{try{return Object.assign(JSON.parse(doc.s),{rose:doc.rose,sky:doc.sky||null})}catch(e){return null}};
-const record=()=>({b:G.b.slice(),cur:G.cur,n:G.n,lastTurn:G.lastTurn});
+const record=()=>({b:G.b.slice(),cur:G.cur,n:G.n,lastTurn:G.lastTurn,t0:G.t0,ts:G.ts,g:G.gameMs,res:G.res,tt:G.tt});
 const netError=()=>show(`<h2>Couldn't reach the game</h2><p>Check your connection and that the database rules have been published.</p>${G&&G.kind==='net'?'<button class="go" data-a="retry">Send my turn again</button>':''}<button data-a="menu">Menu</button>`);
 async function sendTurn(){
-  const g=game;
-  try{await call('PATCH',G.room,{s:JSON.stringify(record())})}catch(e){if(g===game)netError()}
+  const g=game,room=G.room,data=record();
+  try{
+    const doc=await call('GET',room),theirs=doc&&parse(doc);
+    if(g!==game)return;
+    /* the game moved on (a resignation or a time-out): show that instead */
+    if(theirs&&(theirs.res!=null||theirs.n>=data.n)){if(theirs.res!=null||theirs.n>data.n||theirs.cur!==data.cur){latest=theirs;busy=false;receive(theirs)}return}
+    await call('PATCH',room,{s:JSON.stringify(data)});
+  }catch(e){if(g===game)netError()}
 }
-function sync(){if(G&&G.kind==='net'&&latest&&!busy&&validState(latest)&&latest.n>G.n)receive(latest)}
+async function netResign(loser){
+  const g=game,room=G.room;
+  try{
+    const now=parse(await call('GET',room));if(g!==game||!validState(now))return;
+    const d={b:now.b,cur:now.cur,n:now.n+1,lastTurn:now.lastTurn,t0:now.t0,ts:Date.now(),g:now.g,res:now.res==null?loser:now.res,tt:now.tt};
+    await call('PATCH',room,{s:JSON.stringify(d)});if(g!==game)return;
+    hide();latest=d;busy=false;receive(d);
+  }catch(e){if(g===game)netError()}
+}
+function sync(){if(G&&G.kind==='net'&&!G.over&&latest&&!busy&&validState(latest)&&(latest.n>G.n||latest.res!=null))receive(latest)}
 function watch(){
   const g=game,room=G.room;latest=null;
   const pull=async()=>{
@@ -572,6 +680,7 @@ function watch(){
     if(!doc){show('<h2>Game removed</h2><button class="go" data-a="menu">Menu</button>');forget(room);return}
     const d=parse(doc);if(!d)return;
     if(!G.joined&&d.sky){G.joined=true;hide();render();if(G.cur===G.me)sfx('turn')}
+    if(!G.t0&&d.t0){G.t0=d.t0;G.ts=d.ts}
     latest=d;sync();
   };
   const es=new EventSource(gameUrl(room));
@@ -584,7 +693,7 @@ function watch(){
 function enter(room,d){
   if(!validState(d))return show('<h2>That game can’t be read</h2><button class="go" data-a="menu">Menu</button>');
   remember(room,dbUrl);
-  begin(fresh('net',{room,me:d.rose===uid?0:1,joined:!!d.sky,n:d.n,cur:d.cur,b:d.b.slice(),start:d.b.slice(),lastTurn:d.lastTurn||null,over:!!isOver(d.b)}));
+  begin(fresh('net',{tt:d.tt===0?0:1,room,me:d.rose===uid?0:1,joined:!!d.sky,n:d.n,cur:d.cur,b:d.b.slice(),start:d.b.slice(),lastTurn:d.lastTurn||null,t0:d.t0||0,ts:d.ts||0,res:d.res==null?null:d.res,over:d.res!=null||!!isOver(d.b)}));
   hide();watch();if(G.over)result();else if(!G.joined)invite();
 }
 const inviteLink=()=>`${location.origin}${location.pathname}?g=${G.room}&db=${encodeURIComponent(dbUrl)}`;
@@ -606,7 +715,7 @@ function setup(note){
   <button class="go" data-a="savedb">Save</button><p role="alert">${note||''}</p><button data-a="menu">Back</button>`);
 }
 async function host(){
-  const room=room6(),d={b:startBoard(),cur:Math.random()<0.5?0:1,n:0,lastTurn:null};
+  const room=room6(),d={b:startBoard(),cur:Math.random()<0.5?0:1,n:0,lastTurn:null,tt:timerOn?1:0};
   try{await call('PUT',room,{rose:uid,s:JSON.stringify(d)})}catch(e){return netError()}
   enter(room,Object.assign(d,{rose:uid,sky:null}));
 }
@@ -617,7 +726,8 @@ async function open(room,url){
     if(!doc){forget(room);return show('<h2>That game no longer exists</h2><button class="go" data-a="menu">Menu</button>')}
     if(doc.rose!==uid&&doc.sky!==uid){
       if(doc.sky)return show('<h2>That game already has two players</h2><p>If you joined before, open the link in the same browser you used then.</p><button class="go" data-a="menu">Menu</button>');
-      await call('PATCH',room,{sky:uid});doc.sky=uid;
+      const st=JSON.parse(doc.s);st.t0=st.ts=Date.now();doc.s=JSON.stringify(st);
+      await call('PATCH',room,{sky:uid,s:doc.s});doc.sky=uid;
     }
     enter(room,parse(doc));
   }catch(e){netError()}
@@ -642,14 +752,14 @@ function loadCode(text){
   let d;try{d=JSON.parse(atob(text.replace(/\s+/g,'').replace(/^.*?KC7\./,'')))}catch(e){}
   if(!validState(d)||!/^[A-Z]{4}$/.test(d.id))return msgSheet('That code didn’t work. Copy the whole thing and try again.');
   const saved=load('kc3-msg');
-  if(saved&&saved.room===d.id&&d.n<=saved.n)return msgSheet('That’s an old code. Ask for the newest one.');
-  const me=saved&&saved.room===d.id?saved.me:isOver(d.b)?1-d.lastTurn.p:d.cur;
-  begin(fresh('msg',{room:d.id,me}));hide();receive(d);
+  if(saved&&saved.room===d.id&&d.n<=saved.n&&d.res==null)return msgSheet('That’s an old code. Ask for the newest one.');
+  const me=saved&&saved.room===d.id?saved.me:d.res!=null?1-d.res:isOver(d.b)?1-d.lastTurn.p:d.cur;
+  begin(fresh('msg',{tt:d.tt===0?0:1,room:d.id,me,gameMs:d.g||0}));hide();receive(d);
 }
 function newMsg(){
   const room=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');
   const first=Math.random()<0.5?0:1;
-  begin(fresh('msg',{room,me:0,cur:first}));save();hide();
+  begin(fresh('msg',{room,me:0,cur:first,tt:timerOn?1:0}));save();hide();
   if(first===1)codeSheet();
 }
 
@@ -666,6 +776,10 @@ $('sheet').addEventListener('click',e=>{
   else if(a==='open'){const g=myGames().find(g=>g.id===r);if(g)open(g.id,cleanUrl(g.url))}
   else if(a==='drop'){if(b.textContent==='✕')b.textContent='Remove?';else{forget(r);lobby()}}
   else if(a==='share'){const url=inviteLink();if(navigator.share)navigator.share({title:'Kings Corner',url}).catch(()=>{});else b.textContent='Use Copy link'}
+  else if(a==='timer'){timerOn=!timerOn;store.set('kc-timer',timerOn?'on':'off');if(G){G.turnMs=0;warned=false;paintClocks()}menu()}
+  else if(a==='music'){musicOn=!musicOn;store.set('kc-music',musicOn?'on':'off');if(musicOn){if(!soundOn)$('bSound').click();wake()}else stopMusic();menu()}
+  else if(a==='rotate'){rotateOn=!rotateOn;store.set('kc-rotate',rotateOn?'on':'off');applyRotation();menu()}
+  else if(a==='resign'){resign();if(G.kind==='msg')codeSheet()}
   else if(a==='retry'){hide();sendTurn()}
   else if(a==='msg')msgSheet();
   else if(a==='msgnew')newMsg();
@@ -678,12 +792,14 @@ $('sheet').addEventListener('click',e=>{
 });
 $('bMenu').onclick=menu;$('bRules').onclick=()=>{if(!$('toss')||$('over').hidden)rules()};
 const soundLabel=()=>{$('bSound').textContent=soundOn?'🔊':'🔇';$('bSound').setAttribute('aria-pressed',soundOn)};
-$('bSound').onclick=()=>{soundOn=!soundOn;store.set('kc-sound',soundOn?'on':'off');soundLabel();wake();sfx('turn')};soundLabel();
+$('bSound').onclick=()=>{soundOn=!soundOn;store.set('kc-sound',soundOn?'on':'off');soundLabel();if(soundOn){wake();sfx('turn')}else{stopMusic();wake()}};soundLabel();
 $('bSummon').onclick=()=>{summoning=!summoning;sel=null;render()};
 $('bPromote').onclick=()=>{const a=legal().find(a=>a.type==='promote'&&a.to===sel);if(a)perform(a)};
 $('bUndo').onclick=()=>{G.b=G.start.slice();G.f=0;G.path=[];sel=null;summoning=false;redraw();save();render()};
 $('bReplay').onclick=replay;
 $('bEnd').onclick=endTurn;
+$('bResign').onclick=()=>show(`<h2>Resign the game?</h2><p>${G.kind==='local'?SIDE[1-G.cur]+' Kingdom wins.':'Your opponent wins.'}</p><button class="go" data-a="resign">Resign</button><button data-a="close">Keep playing</button>`);
+setInterval(tick,250);
 /* idle board behind the menu */
 G=fresh('local',{over:true});redraw();render();G=null;menu();
 if(linkRoom&&(linkDb||dbUrl))show(`<h1>Kings Corner</h1><p class="center">You've been invited to game ${linkRoom}.</p><button class="go" data-a="join">Join the game</button><button data-a="menu">Menu</button>`);
