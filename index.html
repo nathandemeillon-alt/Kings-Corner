@@ -1,0 +1,691 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body style="margin:0">
+<title>Kings Corner</title>
+<meta name="claude:search" content="Kings Corner is a two-player medieval strategy board game on a 7x7 diamond grid. Play on a shared phone screen or against a computer opponent with four difficulty levels, or online. Cute animated pieces in soft colours, a little like chess or draughts.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Almendra:wght@700&family=Fredoka:wght@400;500;600&display=swap">
+<style>
+/* layout: title bar, Sky reserve, diamond board, Rose reserve, action bar */
+:root{--bg:#eef0fa;--card:#fbfbff;--ink:#3b3658;--soft:#6e688c;--line:#d9d8ee;--tile:#dcebd9;--tile2:#cfe3d3;--corner:#f7e3a6;--gold:#d9a93a;--rose:#ee97ab;--rose2:#b94f69;--sky:#8fc3ea;--sky2:#3d76a8;--hi:#8a6fd1;--face:#fff0e2;--disp:'Almendra',Georgia,serif;--body:'Fredoka',ui-rounded,system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#232136;--card:#2e2b45;--ink:#efecff;--soft:#b4aed4;--line:#47426a;--tile:#41584f;--tile2:#394d49;--corner:#806b35;--rose2:#f4a9bb;--sky2:#a9d4f4;--hi:#c3adff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#232136;--card:#2e2b45;--ink:#efecff;--soft:#b4aed4;--line:#47426a;--tile:#41584f;--tile2:#394d49;--corner:#806b35;--rose2:#f4a9bb;--sky2:#a9d4f4;--hi:#c3adff;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.45 var(--body);user-select:none;-webkit-user-select:none;touch-action:manipulation}
+main{max-width:460px;margin:auto;padding-block:10px 20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:10px}
+h1,h2{font-family:var(--disp);margin:0;line-height:1.1;text-wrap:balance}
+h1{font-size:2.4rem;text-align:center}h2{font-size:1.5rem}
+button{font:500 15px var(--body);color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:14px;padding:10px 14px;min-height:44px;cursor:pointer;transition:transform .12s}
+button:active{transform:scale(.95)}button:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.on{border-color:var(--hi);background:color-mix(in srgb,var(--hi) 22%,var(--card))}
+button.go{background:var(--hi);border-color:var(--hi);color:var(--bg);font-weight:600}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:0}
+.panel{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:8px 10px;transition:border-color .3s,box-shadow .3s}
+.panel.turn.p0{border-color:var(--rose);box-shadow:0 0 0 4px color-mix(in srgb,var(--rose) 35%,transparent)}
+.panel.turn.p1{border-color:var(--sky);box-shadow:0 0 0 4px color-mix(in srgb,var(--sky) 35%,transparent)}
+.who{display:flex;justify-content:space-between;font-weight:600}.p0 .who{color:var(--rose2)}.p1 .who{color:var(--sky2)}
+.res{display:flex;justify-content:space-between;align-items:center;gap:4px;font-variant-numeric:tabular-nums;font-size:13px}
+.res svg{width:28px;height:30px}.res span{display:flex;align-items:center}.res .zero{opacity:.35}
+#board{width:100%;display:block;overflow:visible}
+.tile{fill:var(--tile);stroke:var(--bg);stroke-width:2.5;stroke-linejoin:round;cursor:pointer}
+.tile.alt{fill:var(--tile2)}.tile.corner{fill:var(--corner)}
+.mark{pointer-events:none}
+.dot{fill:var(--hi);opacity:.8;animation:pulse 1.1s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.ring{fill:none;stroke:var(--hi);stroke-width:3;stroke-dasharray:6 4;animation:march 1s linear infinite}
+.sel{fill:color-mix(in srgb,var(--hi) 35%,transparent);stroke:var(--hi);stroke-width:3}
+.last{fill:none;stroke:var(--gold);stroke-width:2.5;opacity:.9}
+.piece{pointer-events:none;transition:transform .42s cubic-bezier(.34,1.4,.64,1)}
+.bob{animation:bob 2.6s ease-in-out infinite}
+.pop{animation:pop .45s cubic-bezier(.34,1.7,.64,1);transform-origin:0 0}
+.poof{animation:poof .5s ease-out forwards;transform-origin:0 0}
+@keyframes bob{50%{transform:translateY(-2px)}}
+@keyframes pulse{50%{transform:scale(1.35)}}
+@keyframes march{to{stroke-dashoffset:-20}}
+@keyframes pop{from{transform:scale(0)}}
+@keyframes poof{to{transform:scale(1.8);opacity:0}}
+#status{text-align:center;min-height:22px;font-weight:500}
+.chips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.chip{font-size:12px;border:1.5px solid var(--line);border-radius:99px;padding:1px 9px;color:var(--soft)}
+.chip.used{opacity:.45;text-decoration:line-through}
+.overlay{position:fixed;inset:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);display:flex;overflow:auto;padding:calc(16px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.sheet{margin:auto;width:100%;max-width:380px;background:var(--card);border:2px solid var(--line);border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:12px;animation:rise .35s ease-out}
+@keyframes rise{from{transform:translateY(18px)}}
+.sheet p,.sheet ul{margin:0}.sheet ul{padding-left:18px}
+.duo{display:flex;justify-content:center;gap:28px}.duo svg{width:84px;height:84px}
+.coin{width:96px;height:96px;margin:auto;border-radius:50%;display:grid;place-items:center;border:5px solid var(--gold);background:var(--corner);animation:flip 1.5s cubic-bezier(.2,.7,.3,1)}
+.coin svg{width:70px;height:70px}
+@keyframes flip{from{transform:rotateY(1800deg) translateY(0)}50%{translate:0 -30px}}
+.center{text-align:center}
+.panel{padding:2px 8px;border-radius:14px}
+main{gap:8px}
+.bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:4px 10px}
+.bar b{font-size:1.35rem;font-variant-numeric:tabular-nums}.bar small{display:block;color:var(--soft);font-size:11px;line-height:1.1}
+.pips{display:flex;gap:5px}.pip{width:24px;height:24px;transform:rotate(45deg);border-radius:5px;background:var(--corner);display:grid;place-items:center}
+.pip i{transform:rotate(-45deg);font-style:normal;font-weight:600;font-size:12px;color:#3b3658}.pip.o0{background:var(--rose)}.pip.o1{background:var(--sky)}
+#boardwrap{margin:0 -10px}
+.spark{animation:spark .7s ease-out forwards;pointer-events:none}
+@keyframes spark{to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+.halo{fill:none;stroke:var(--gold);stroke-width:4;animation:halo .7s ease-out forwards;transform-box:fill-box;transform-origin:center;pointer-events:none}
+@keyframes halo{from{transform:scale(.2)}to{transform:scale(2);opacity:0}}
+textarea{width:100%;min-height:80px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:8px;font:12px ui-monospace,monospace;user-select:text;-webkit-user-select:text}
+.row.btns button{padding:8px 6px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main>
+  <div class="row"><h2 class="grow" style="font-size:1.15rem">Kings Corner</h2><button id="bSound" aria-label="Sound on or off">🔊</button><button id="bRules">Rules</button><button id="bMenu">Menu</button></div>
+  <div class="bar" id="bar" aria-live="polite"></div>
+  <section class="panel" id="panTop"></section>
+  <div id="boardwrap"><svg id="board" viewBox="-212 -6 424 432" role="group" aria-label="Game board"><g id="tiles"></g><g id="marks"></g><g id="pieces"></g><g id="fx"></g></svg></div>
+  <section class="panel" id="panBot"></section>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div class="chips" id="chips"></div>
+  <div class="row btns"><button id="bSummon" class="grow">Summon scout</button><button id="bPromote" class="grow">Promote</button></div>
+  <div class="row btns"><button id="bReplay" class="grow">Replay</button><button id="bUndo" class="grow">Undo turn</button><button id="bEnd" class="grow go">End turn</button></div>
+</main>
+<div class="overlay" id="over" hidden><div class="sheet" id="sheet"></div></div>
+<script>
+
+/* ===== Rules engine ===== cell: 0 empty, else owner*6 + rank + 1 */
+const N=7, NAMES=['Scout','Soldier','Knight','Noble','Chancellor','King'], TOTAL=[6,5,4,3,2,1];
+const CORNERS=[0,6,42,48];
+const NB=[...Array(49)].map((_,i)=>{const r=i/7|0,c=i%7,o=[];for(let dr=-1;dr<2;dr++)for(let dc=-1;dc<2;dc++){const y=r+dr,x=c+dc;if((dr||dc)&&y>=0&&y<7&&x>=0&&x<7)o.push(y*7+x)}return o});
+const own=v=>v>6?1:0, rank=v=>(v-1)%6;
+const startBoard=()=>{const b=new Array(49).fill(0);b[48]=6;b[0]=12;return b};
+function reserve(b,p){const r=TOTAL.slice();for(const v of b)if(v&&own(v)===p)r[rank(v)]--;return r}
+const canEnter=(b,f,t)=>!b[t]||(own(b[t])!==own(b[f])&&rank(b[f])>rank(b[t]));
+const isOver=b=>b[0]&&b[6]&&b[42]&&b[48];
+function score(b){const s=[0,0];for(const i of CORNERS)if(b[i])s[own(b[i])]+=rank(b[i]);return s}
+/* flags: 1 king used, 2 promoted, 4 moved, 8 summoned */
+const FLAG={king:1,promote:2,move:4,summon:8};
+function actions(b,p,f){
+  const out=[], k=b.indexOf(p*6+6), res=reserve(b,p);
+  if(!(f&1))for(const t of NB[k])if(canEnter(b,k,t))out.push({type:'king',from:k,to:t});
+  if(!(f&2))for(const t of NB[k]){const v=b[t];if(v&&own(v)===p&&rank(v)<4&&res[rank(v)+1]>0)out.push({type:'promote',from:t,to:t})}
+  if(!(f&4))for(let i=0;i<49;i++){const v=b[i];if(v&&own(v)===p&&rank(v)!==5)for(const t of NB[i])if(canEnter(b,i,t))out.push({type:'move',from:i,to:t})}
+  if(!(f&8)&&res[0]>0)for(const t of NB[k])if(!b[t])out.push({type:'summon',from:t,to:t});
+  return out;
+}
+function apply(b,a,p){const n=b.slice();if(a.type==='summon')n[a.to]=p*6+1;else if(a.type==='promote')n[a.to]++;else{n[a.to]=n[a.from];n[a.from]=0}return n}
+
+/* ===== Computer opponent ===== */
+const key=b=>String.fromCharCode.apply(null,b);
+/* visit every distinct position reachable in one turn; visit() returning true stops */
+function eachTurn(b,p,visit){
+  const seen=new Set(), done=new Set([key(b)]), path=[];
+  return (function walk(b,f){
+    for(const a of actions(b,p,f)){
+      const n=apply(b,a,p), nf=f|FLAG[a.type], k=key(n), sk=k+nf;
+      if(seen.has(sk))continue; seen.add(sk); path.push(a);
+      if(!done.has(k)){done.add(k); if(visit(n,path))return true}
+      if(!isOver(n)&&walk(n,nf))return true;
+      path.pop();
+    }
+    return false;
+  })(b,0);
+}
+const WORTH=[1.2,3,5,7,9,0];
+const dist=(a,b)=>Math.max(Math.abs((a/7|0)-(b/7|0)),Math.abs(a%7-b%7));
+function evaluate(b,me,toMove){
+  if(isOver(b)){const s=score(b),d=s[me]-s[1-me];return d>0?1e6+d:d<0?-1e6+d:0}
+  let total=0,filled=0,lead=0;
+  for(const c of CORNERS)if(b[c]){filled++;lead+=(own(b[c])===me?1:-1)*rank(b[c])}
+  for(let i=0;i<49;i++){
+    const v=b[i];if(!v)continue;
+    const o=own(v),t=rank(v),s=o===me?1:-1,corner=CORNERS.includes(i);
+    let x=WORTH[t];
+    if(corner)x+=4+t*7;
+    else if(t>0){let d=9;for(const c of CORNERS)if(!b[c]||(own(b[c])!==o&&rank(b[c])<t))d=Math.min(d,dist(i,c));if(d<9)x+=t*(5-d)*0.3}
+    let threat=false,nearKing=false;
+    for(const j of NB[i]){const w=b[j];if(!w)continue;if(own(w)!==o){if(rank(w)>t)threat=true}else if(rank(w)===5)nearKing=true}
+    if(nearKing&&t<4)x+=0.5;
+    total+=s*x;
+    if(threat)total-=s*(WORTH[t]+(corner?t*7:0))*(o===toMove?0.15:0.75);
+  }
+  if(filled===3){const mover=toMove===me?lead:-lead;const sign=toMove===me?1:-1;total+=sign*(mover>0?30:-6)}
+  return total;
+}
+async function chooseTurn(b,p,level,history){
+  let list=[];
+  eachTurn(b,p,(n,path)=>{list.push({b:n,path:path.slice(),s:evaluate(n,p,1-p)-6*(history[key(n)]||0)})});
+  if(!list.length)return [];
+  const noisy=amt=>list.forEach(c=>c.r=c.s+(Math.random()-0.5)*amt);
+  const best=()=>list.reduce((a,c)=>c.r>a.r?c:a);
+  if(level===0){
+    if(Math.random()<0.35){const safe=list.filter(c=>c.s>-1e5);const l=safe.length?safe:list;return l[Math.random()*l.length|0].path}
+    noisy(24);return best().path;
+  }
+  noisy(level===1?3:0.6);list.sort((a,c)=>c.r-a.r);
+  if(list[0].r>1e5)return list[0].path;
+  if(level===1){
+    for(const c of list.slice(0,25)){if(!eachTurn(c.b,1-p,n=>isOver(n)&&evaluate(n,p,p)<-1e5))return c.path}
+    return list[0].path;
+  }
+  let top=list[0],alpha=-Infinity;const start=Date.now();
+  for(let i=0;i<Math.min(list.length,60);i++){
+    const c=list[i];let worst=isOver(c.b)?c.s:evaluate(c.b,p,1-p)+1000;const pen=6*(history[key(c.b)]||0);
+    if(!isOver(c.b))eachTurn(c.b,1-p,n=>{const v=evaluate(n,p,p);if(v<worst)worst=v;return worst-pen<=alpha});
+    const v=worst-pen+(c.r-c.s)+c.s*0.001;
+    if(v>alpha){alpha=v;top=c}
+    if(Date.now()-start>3000)break;
+    await new Promise(r=>setTimeout(r,0));
+  }
+  return top.path;
+}
+/* ===== Strong computer (Hard and Expert) ===== */
+const AI=(()=>{
+const CORNER=Array.from({length:49},(_,i)=>i===0||i===6||i===42||i===48);
+const ADJ=Array.from({length:49},(_,i)=>{const r=i/7|0,c=i%7,o=[];for(let y=r-1;y<=r+1;y++)for(let x=c-1;x<=c+1;x++)if((y!==r||x!==c)&&y>=0&&y<7&&x>=0&&x<7)o.push(y*7+x);return o});
+const DIST=(a,b)=>Math.max(Math.abs((a/7|0)-(b/7|0)),Math.abs(a%7-b%7));
+const OWN=v=>v>6?1:0,RANK=v=>(v-1)%6;
+const WORTH=[1.2,3,5,7,9,0];
+let seed=12345;const rnd=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return seed|0};
+const Z1=new Int32Array(49*13),Z2=new Int32Array(49*13);for(let i=0;i<637;i++)if(i%13){Z1[i]=rnd();Z2[i]=rnd()}
+const boardKey=b=>{let a=0,c=0;for(let i=0;i<49;i++){a^=Z1[i*13+b[i]];c^=Z2[i*13+b[i]]}return (a>>>0)*2097152+(c>>>11)};
+const over=b=>b[0]&&b[6]&&b[42]&&b[48];
+function terminal(b,me){let d=0;for(const i of [0,6,42,48])d+=(OWN(b[i])===me?1:-1)*RANK(b[i]);return d>0?1e6+d:d<0?-1e6+d:0}
+function evaluate(b,me,toMove){
+  if(over(b))return terminal(b,me);
+  let total=0,filled=0,lead=0;
+  for(const c of [0,6,42,48])if(b[c]){filled++;lead+=(OWN(b[c])===me?1:-1)*RANK(b[c])}
+  for(let i=0;i<49;i++){
+    const v=b[i];if(!v)continue;
+    const o=OWN(v),t=RANK(v),s=o===me?1:-1,corner=CORNER[i];
+    let x=WORTH[t];
+    if(corner)x+=4+t*7;
+    else if(t>0){let d=9;for(const c of [0,6,42,48])if(!b[c]||(OWN(b[c])!==o&&RANK(b[c])<t))d=Math.min(d,DIST(i,c));if(d<9)x+=t*(5-d)*0.3}
+    let threat=false,nearKing=false;const adj=ADJ[i];
+    for(let k=0;k<adj.length;k++){const w=b[adj[k]];if(!w)continue;if(OWN(w)!==o){if(RANK(w)>t)threat=true}else if(RANK(w)===5)nearKing=true}
+    if(nearKing&&t<4)x+=0.5;
+    total+=s*x;
+    if(threat)total-=s*(WORTH[t]+(corner?t*7:0))*(o===toMove?0.15:0.75);
+  }
+  if(filled===3){const sign=toMove===me?1:-1;total+=sign*(sign*lead>0?30:-6)}
+  return total;
+}
+/* Visit every distinct position one turn can reach. visit(board,path) returning true stops. */
+function turns(start,p,visit){
+  const b=Int8Array.from(start),cnt=new Int8Array(13);for(let i=0;i<49;i++)cnt[b[i]]++;
+  let h1=0,h2=0;for(let i=0;i<49;i++){h1^=Z1[i*13+b[i]];h2^=Z2[i*13+b[i]]}
+  const seen=Array.from({length:16},()=>new Set()),done=new Set(),path=[],base=p*6;
+  done.add((h1>>>0)*2097152+(h2>>>11));
+  const put=(i,v)=>{const u=b[i];h1^=Z1[i*13+u]^Z1[i*13+v];h2^=Z2[i*13+u]^Z2[i*13+v];cnt[u]--;cnt[v]++;b[i]=v};
+  const can=(v,to)=>{const w=b[to];return !w||(OWN(w)!==p&&RANK(v)>RANK(w))};
+  function step(type,from,to,nf){
+    const a=b[from],c=b[to];
+    if(type===3)put(to,base+1);else if(type===1)put(to,c+1);else{put(to,a);put(from,0)}
+    const k=(h1>>>0)*2097152+(h2>>>11);let stop=false;
+    if(!seen[nf].has(k)){
+      seen[nf].add(k);path.push(type*4096+from*64+to);
+      if(!done.has(k)){done.add(k);stop=visit(b,path)}
+      if(!stop&&!over(b))stop=walk(nf);
+      path.pop();
+    }
+    if(type===3)put(to,c);else if(type===1)put(to,c);else{put(from,a);put(to,c)}
+    return stop;
+  }
+  function walk(f){
+    let k=-1;for(let i=0;i<49;i++)if(b[i]===base+6){k=i;break}
+    const adj=ADJ[k];
+    if(!(f&1))for(const t of adj)if(can(base+6,t)&&step(0,k,t,f|1))return true;
+    if(!(f&2))for(const t of adj){const v=b[t];if(v&&OWN(v)===p&&RANK(v)<4){const n=v+1;if(cnt[n]<TOTAL[RANK(n)]&&step(1,t,t,f|2))return true}}
+    if(!(f&4))for(let i=0;i<49;i++){const v=b[i];if(v&&OWN(v)===p&&RANK(v)!==5){const nb=ADJ[i];for(const t of nb)if(b[i]===v&&can(v,t)&&step(2,i,t,f|4))return true}}
+    if(!(f&8)&&cnt[base+1]<TOTAL[0])for(const t of adj)if(!b[t]&&step(3,t,t,f|8))return true;
+    return false;
+  }
+  walk(0);
+}
+const TYPES=['king','promote','move','summon'];
+const decode=a=>({type:TYPES[a>>12],from:(a>>6)&63,to:a&63});
+/* level 2 = Hard (my turn + best reply). level 3 = Expert (adds my follow-up turn). */
+async function choose(board,p,level,history,scale=1){
+  const now=()=>Date.now(),start=now();let tick=start;
+  const breathe=async()=>{if(now()-tick>40){await new Promise(r=>setTimeout(r,0));tick=now()}};
+  const list=[];
+  turns(board,p,(b,path)=>{const pen=8*(history[String.fromCharCode.apply(null,b)]||0);list.push({b:Int8Array.from(b),path:path.slice(),pen,s:evaluate(b,p,1-p)-pen+Math.random()*0.2})});
+  if(!list.length)return [];
+  list.sort((a,c)=>c.s-a.s);
+  const out=c=>c.path.map(decode);
+  if(list[0].s>5e5)return out(list[0]);
+  /* stage 1: full best reply */
+  const t1=(level===2?3000:3000)*scale;
+  let alpha=-Infinity;const scored=[];
+  const keep=level===3?28:1;
+  for(let i=0;i<list.length&&i<400;i++){
+    const c=list[i];let worst=Infinity;
+    const floor=scored.length>=keep?scored[keep-1].v:-Infinity;
+    if(over(c.b))worst=c.s+c.pen;
+    else{turns(c.b,1-p,b=>{const v=evaluate(b,p,p);if(v<worst)worst=v;return worst-c.pen<=floor});
+      if(worst===Infinity)worst=c.s+c.pen}
+    c.v=worst-c.pen+c.s*0.001;
+    if(c.v>floor){scored.push(c);scored.sort((a,d)=>d.v-a.v);if(scored.length>keep)scored.pop()}
+    if(now()-start>t1&&i>=20)break;
+    await breathe();
+  }
+  if(level===2)return out(scored[0]);
+  /* stage 2: for the best candidates, their strongest replies and my best follow-up */
+  const t2=start+9000*scale;
+  let best=scored[0],bv=-Infinity;
+  for(const c of scored){
+    if(c.v<-5e5)continue;
+    let val;
+    if(over(c.b))val=c.v;
+    else{
+      const replies=[];
+      turns(c.b,1-p,b=>{replies.push({b:Int8Array.from(b),s:evaluate(b,p,p)})});
+      replies.sort((a,d)=>a.s-d.s);
+      let worst=Infinity;
+      for(const r of replies.slice(0,30)){
+        let m=-Infinity;
+        if(over(r.b))m=r.s;
+        else{turns(r.b,p,b=>{const v=evaluate(b,p,1-p);if(v>m)m=v;return m>=worst});if(m===-Infinity)m=r.s}
+        if(m<worst)worst=m;
+        if((worst-c.pen+c.v)/2<=bv)break;
+        await breathe();
+        if(now()>t2)break;
+      }
+      val=worst===Infinity?c.v:(worst-c.pen+c.v)/2;
+    }
+    if(val>bv){bv=val;best=c}
+    if(now()>t2)break;
+  }
+  return out(best);
+}
+return {choose,turns,evaluate,boardKey};
+})();
+const DATABASE_URL='';
+/* ===== Art: each rank has its own shape; the number is its points ===== */
+const COL=[['var(--rose)','#b94f69'],['var(--sky)','#3d76a8']];
+function art(v,badge=true){
+  const p=own(v),t=rank(v),[c,d]=COL[p],G='#f2c14e',S='#c9cde0',K='#3b3658';
+  const body=[
+    'M-9 16Q-13 -6 0 -10Q13 -6 9 16Q0 19 -9 16Z',
+    'M-13 16L-14 -4Q-14 -9 -8 -9H8Q14 -9 14 -4L13 16Q0 19 -13 16Z',
+    'M-11 16L-16 -6L-6 -10H6L16 -6L11 16Q0 19 -11 16Z',
+    'M-19 16Q-12 6 -10 -8Q0 -13 10 -8Q12 6 19 16Q0 22 -19 16Z',
+    'M-12 16L-10 -8Q0 -14 10 -8L12 16Q0 19 -12 16Z',
+    'M-18 16Q-20 -10 0 -11Q20 -10 18 16Q0 22 -18 16Z'][t];
+  const hat=[
+    `<path d="M-12 0Q-15 -16 3 -27Q4 -20 11 -13Q14 -7 12 0Q7 -10 0 -10Q-7 -10 -12 0Z" fill="#8dbb92"/>`,
+    `<path d="M-13 -6Q-12 -21 0 -21Q12 -21 13 -6Z" fill="${S}"/><rect x="-16" y="-8" width="32" height="4" rx="2" fill="#9aa1bd"/>`,
+    `<path d="M0 -20q-2-12 14-9q-9 2-7 11z" fill="${d}"/><path d="M-13 4V-8Q-13 -21 0 -21Q13 -21 13 -8V4L9 4V-6H-9V4Z" fill="${S}"/><rect x="-1.5" y="-9" width="3" height="8" rx="1.5" fill="#8d93ad"/>`,
+    `<ellipse cx="-2" cy="-12" rx="18" ry="6" fill="${d}"/><path d="M6 -14q4-16 14-13q-6 3-8 14z" fill="${G}"/>`,
+    `<path d="M-9 -8L-9 -18L0 -30L9 -18L9 -8Z" fill="${d}"/><path d="M0 -26V-10M-5 -17H5" stroke="${G}" stroke-width="2.4"/>`,
+    `<path d="M-14 -8L-17 -26L-8 -17L0 -29L8 -17L17 -26L14 -8Z" fill="${G}" stroke="#b98a22" stroke-width="1.3" stroke-linejoin="round"/><circle cy="-14" r="2.8" fill="${d}"/><circle cx="-17" cy="-26" r="2" fill="${G}"/><circle cy="-29" r="2" fill="${G}"/><circle cx="17" cy="-26" r="2" fill="${G}"/>`][t];
+  const gear=[
+    '',
+    `<circle cx="-13" cy="8" r="7" fill="${S}" stroke="${d}" stroke-width="1.6"/><circle cx="-13" cy="8" r="2" fill="${d}"/>`,
+    `<path d="M16 13V-14l2-4 2 4V13Z" fill="${S}"/><rect x="13" y="6" width="10" height="3" rx="1.5" fill="${G}"/>`,
+    `<path d="M-9 -7Q0 3 9 -7" fill="none" stroke="${G}" stroke-width="2.4"/>`,
+    `<path d="M15 17V-14" stroke="#9a6b3f" stroke-width="2.6"/><circle cx="15" cy="-17" r="4" fill="${G}"/>`,
+    `<path d="M-17 13Q0 22 17 13L16 18Q0 26 -16 18Z" fill="#fff" stroke="${d}" stroke-width="1"/>`][t];
+  const size=[.84,.9,.95,.97,1,1.08][t];
+  return `<ellipse cy="18" rx="15" ry="3.5" fill="#000" opacity=".13"/><g transform="translate(0 16) scale(${size}) translate(0 -16)">
+  <path d="${body}" fill="${c}" stroke="${d}" stroke-width="1.8" stroke-linejoin="round"/>
+  <ellipse cy="-1" rx="10" ry="8.5" fill="var(--face)"/>${hat}${gear}
+  <circle cx="-4" cy="-1" r="1.6" fill="${K}"/><circle cx="4" cy="-1" r="1.6" fill="${K}"/>
+  <circle cx="-6.5" cy="2.5" r="1.8" fill="#f4a3a3" opacity=".7"/><circle cx="6.5" cy="2.5" r="1.8" fill="#f4a3a3" opacity=".7"/>
+  <path d="M-2.5 2.5q2.5 2.5 5 0" fill="none" stroke="${K}" stroke-width="1.2" stroke-linecap="round"/></g>
+  ${badge?`<circle cy="14" r="7.5" fill="#fff" stroke="${d}" stroke-width="1.5"/><text y="17.6" text-anchor="middle" font-size="10.5" font-weight="600" fill="#3b3658">${t}</text>`:''}`;
+}
+const icon=v=>`<svg viewBox="-23 -31 46 56" aria-hidden="true">${art(v,false)}</svg>`;
+
+/* ===== Sound ===== */
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+let soundOn=store.get('kc-sound')!=='off',ac=null;
+function wake(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}}
+document.addEventListener('pointerdown',wake);
+const NOTES={move:[[440,0,.08]],summon:[[330,0,.07],[495,.06,.1]],capture:[[180,0,.12],[110,.07,.2]],promote:[[523,0,.1],[659,.09,.1],[784,.18,.18]],turn:[[587,0,.07],[880,.08,.1]],win:[[523,0,.15],[659,.15,.15],[784,.3,.15],[1047,.45,.4]]};
+function sfx(n){
+  if(!soundOn||!ac)return;
+  for(const [f,at,len] of NOTES[n]){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+len)}
+}
+
+/* ===== Game state ===== */
+const $=id=>document.getElementById(id), NSVG='http://www.w3.org/2000/svg';
+const HALF=30; let flip=false;
+const pos=i=>{if(flip)i=48-i;const r=i/7|0,c=i%7;return [(c-r)*HALF,(c+r)*HALF+HALF]};
+let G=null, sel=null, summoning=false, game=0, busy=false;
+const SIDE=['Rose','Sky'], LEVEL=['Easy','Medium','Hard','Expert'];
+const isBot=p=>G.kind==='bot'&&p===1;
+const remote=()=>G.kind==='net'||G.kind==='msg';
+const myTurn=()=>!remote()?!isBot(G.cur):G.cur===G.me&&G.joined;
+function fresh(kind,extra){return Object.assign({kind,b:startBoard(),cur:0,f:0,start:startBoard(),path:[],lastTurn:null,history:{},over:false,me:0,n:0,joined:true,level:0},extra)}
+const save=()=>{if(G&&G.kind!=='net'&&!G.over)store.set(G.kind==='msg'?'kc3-msg':'kc3',JSON.stringify(G))};
+const load=k=>{try{const s=JSON.parse(store.get(k));return s&&s.b&&s.b.length===49&&!s.over?s:null}catch(e){return null}};
+
+/* ===== Board ===== */
+function el(tag,attrs,parent){const e=document.createElementNS(NSVG,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e}
+const diamond=(i,s=HALF)=>{const [x,y]=pos(i);return `${x},${y-s} ${x+s},${y} ${x},${y+s} ${x-s},${y}`};
+const tiles=[];
+for(let i=0;i<49;i++){
+  const t=el('polygon',{class:'tile'+(CORNERS.includes(i)?' corner':((i/7|0)+i%7)%2?' alt':''),tabindex:0,role:'button'},$('tiles'));
+  t.addEventListener('click',()=>tap(i));
+  t.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tap(i)}});
+  tiles.push(t);
+}
+let nodes=new Array(49).fill(null);
+function makePiece(i,v,anim){
+  const g=el('g',{class:'piece'},$('pieces'));const [x,y]=pos(i);g.style.transform=`translate(${x}px,${y}px)`;
+  g.innerHTML=`<g class="${anim?'pop':''}"><g class="bob" style="animation-delay:-${(Math.random()*2.6).toFixed(2)}s">${art(v)}</g></g>`;
+  return g;
+}
+function redraw(b=G.b){
+  flip=remote()&&G.me===1;tiles.forEach((t,i)=>t.setAttribute('points',diamond(i)));
+  $('pieces').innerHTML='';$('fx').innerHTML='';nodes=Array.from(b,(v,i)=>v?makePiece(i,v):null);
+}
+function burst(i,colour,ring){
+  const [x,y]=pos(i),made=[];
+  if(ring)made.push(el('circle',{cx:x,cy:y,r:20,class:'halo'},$('fx')));
+  for(let k=0;k<10;k++){const a=k/10*6.283,s=el('circle',{cx:x,cy:y,r:3.6,fill:colour,class:'spark'},$('fx'));s.style.setProperty('--dx',(Math.cos(a)*32).toFixed(1)+'px');s.style.setProperty('--dy',(Math.sin(a)*32).toFixed(1)+'px');made.push(s)}
+  setTimeout(()=>made.forEach(e=>e.remove()),750);
+}
+/* draws one action; b is the board BEFORE it, p the player */
+function animate(a,b,p){
+  if(a.type==='summon'){nodes[a.to]=makePiece(a.to,p*6+1,true);burst(a.to,'#8dbb92',false);sfx('summon')}
+  else if(a.type==='promote'){nodes[a.to].remove();nodes[a.to]=makePiece(a.to,b[a.to]+1,true);burst(a.to,'#f2c14e',true);sfx('promote')}
+  else{
+    const dead=nodes[a.to];
+    if(dead){dead.firstChild.setAttribute('class','poof');setTimeout(()=>dead.remove(),500);burst(a.to,own(b[a.to])?'#8fc3ea':'#ee97ab',true);sfx('capture')}else sfx('move');
+    const g=nodes[a.from];nodes[a.to]=g;nodes[a.from]=null;$('pieces').appendChild(g);
+    g.getBoundingClientRect();const [x,y]=pos(a.to);g.style.transform=`translate(${x}px,${y}px)`;
+  }
+}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function replay(){
+  const t=G.lastTurn;if(!t||busy)return;
+  const g=game;busy=true;sel=null;summoning=false;let b=t.before.slice();redraw(b);render();await wait(450);
+  for(const a of t.path){if(g!==game)return;animate(a,b,t.p);b=apply(b,a,t.p);await wait(700)}
+  if(g!==game)return;busy=false;redraw();render();sync();
+}
+
+/* ===== Turn flow ===== */
+const legal=()=>actions(G.b,G.cur,G.f);
+function perform(a){
+  animate(a,G.b,G.cur);G.b=apply(G.b,a,G.cur);G.f|=FLAG[a.type];G.path.push(a);sel=null;summoning=false;
+  if(isOver(G.b))return finish();
+  save();render();
+}
+function finish(){
+  G.over=true;G.lastTurn={before:G.start,path:G.path,p:G.cur};G.n++;
+  if(G.kind!=='net')store.del(G.kind==='msg'?'kc3-msg':'kc3');
+  render();const g=game;
+  if(G.kind==='net')sendTurn();
+  setTimeout(()=>{if(g===game){sfx('win');result()}},900);
+}
+function tap(i){
+  if(!G||G.over||busy||!myTurn())return;
+  const acts=legal();
+  if(summoning){const a=acts.find(a=>a.type==='summon'&&a.to===i);if(a)return perform(a);summoning=false}
+  if(sel!==null){const a=acts.find(a=>(a.type==='move'||a.type==='king')&&a.from===sel&&a.to===i);if(a)return perform(a)}
+  const v=G.b[i];sel=v&&own(v)===G.cur&&sel!==i?i:null;render();
+}
+function startTurn(){
+  G.f=0;G.start=G.b.slice();G.path=[];if(!remote())G.history[key(G.b)]=(G.history[key(G.b)]||0)+1;sel=null;summoning=false;save();render();
+  if(isBot(G.cur))botTurn();
+}
+function endTurn(){
+  G.lastTurn={before:G.start,path:G.path,p:G.cur};G.n++;G.cur=1-G.cur;sfx('turn');startTurn();
+  if(G.kind==='net')sendTurn();
+  if(G.kind==='msg')codeSheet();
+}
+async function botTurn(){
+  const g=game;busy=true;render();await wait(500);if(g!==game)return;
+  const path=G.level>=2?await AI.choose(G.b,G.cur,G.level,G.history):await chooseTurn(G.b,G.cur,G.level,G.history);
+  if(g!==game)return;
+  while(!$('over').hidden){await wait(300);if(g!==game)return}
+  for(const a of path){perform(a);if(G.over)break;await wait(700);if(g!==game)return}
+  busy=false;if(!G.over)endTurn();
+}
+
+/* ===== Screen ===== */
+function render(){
+  const acts=G.over?[]:legal(), mine=!G.over&&!busy&&myTurn(), s=score(G.b);
+  const names=G.kind==='bot'?['You',LEVEL[G.level]+' computer']:remote()?[G.me===0?'You':'Friend',G.me===1?'You':'Friend']:['Rose','Sky'];
+  const bottom=flip?1:0;
+  for(const [id,p] of [['panBot',bottom],['panTop',1-bottom]]){
+    const res=reserve(G.b,p);
+    $(id).innerHTML=`<div class="res" aria-label="${SIDE[p]} reserve">${[0,1,2,3,4].map(t=>`<span class="${res[t]?'':'zero'}" title="${NAMES[t]}, ${t} points">${icon(p*6+t+1)}×${res[t]}</span>`).join('')}</div>`;
+    $(id).className='panel p'+p+(!G.over&&G.cur===p?' turn':'');
+  }
+  const side=p=>`<div style="text-align:${p?'right':'left'};color:var(--${p?'sky':'rose'}2)"><b>${s[p]}</b> VP<small>${names[p]}</small></div>`;
+  $('bar').innerHTML=side(0)+`<div class="pips" aria-label="Corners">${CORNERS.map(i=>{const v=G.b[i];return `<span class="pip${v?' o'+own(v):''}"><i>${v?rank(v):''}</i></span>`}).join('')}</div>`+side(1);
+  const m=$('marks');m.innerHTML='';
+  const shown=G.path.length?G.path:(G.lastTurn?G.lastTurn.path:[]);
+  for(const a of shown)el('polygon',{points:diamond(a.to,25),class:'mark last'},m);
+  if(mine&&sel!==null){
+    el('polygon',{points:diamond(sel,27),class:'mark sel'},m);
+    for(const a of acts)if(a.from===sel&&(a.type==='move'||a.type==='king'))G.b[a.to]?el('polygon',{points:diamond(a.to,27),class:'mark ring'},m):el('circle',{cx:pos(a.to)[0],cy:pos(a.to)[1],r:6,class:'mark dot'},m);
+  }
+  if(mine&&summoning)for(const a of acts)if(a.type==='summon')el('circle',{cx:pos(a.to)[0],cy:pos(a.to)[1],r:7,class:'mark dot'},m);
+  $('bSummon').disabled=!mine||!acts.some(a=>a.type==='summon');$('bSummon').classList.toggle('on',summoning);
+  const pr=sel!==null&&acts.find(a=>a.type==='promote'&&a.to===sel);
+  $('bPromote').disabled=!mine||!pr;$('bPromote').textContent=pr?`Promote to ${NAMES[rank(G.b[sel])+1]}`:'Promote';
+  $('bUndo').disabled=!mine||!G.f;
+  $('bReplay').disabled=busy||!G.lastTurn||!G.lastTurn.path.length;
+  $('bEnd').disabled=!mine||(!G.f&&acts.length>0);$('bEnd').textContent=mine&&!acts.length&&!G.f?'Pass':'End turn';
+  let msg;
+  if(G.over)msg='All four corners are filled.';
+  else if(remote()&&!G.joined)msg=`Game ${G.room}: waiting for your friend to join`;
+  else if(remote()&&G.cur!==G.me)msg=G.kind==='net'?`Game ${G.room}: your friend's turn`:'Waiting for your friend’s code (Menu → Play by message)';
+  else if(isBot(G.cur))msg=`The ${LEVEL[G.level]} computer is thinking…`;
+  else if(busy)msg='Replaying…';
+  else if(summoning)msg='Tap a dot to place your scout.';
+  else if(sel!==null){const t=rank(G.b[sel]);msg=`${NAMES[t]}, worth ${t} VP`+(acts.some(a=>a.from===sel&&(a.type==='move'||a.type==='king'))?'':'. Cannot move now.')}
+  else msg=`${G.kind==='local'?SIDE[G.cur]+"'s turn":'Your turn'}: ${G.f?'continue or end turn':'do at least one action'}`;
+  $('status').textContent=msg;
+  const f=G.f,chip=(t,used)=>`<span class="chip${used?' used':''}">${t}</span>`;
+  $('chips').innerHTML=G.over?'':chip('King',f&1)+chip('Promote',f&2)+chip('Move',f&4)+chip('Summon',f&8);
+}
+function show(html){$('sheet').innerHTML=html;$('over').hidden=false;$('over').scrollTop=0}
+const hide=()=>{$('over').hidden=true};
+function menu(){
+  const live=G&&!G.over, saved=load('kc3');
+  show(`<h1>Kings Corner</h1><div class="duo">${icon(6)}${icon(12)}</div>
+  <p class="center">7x7 · Two kings. Four corners. One crown.</p>
+  ${live?'<button class="go" data-a="close">Back to game</button>':saved?'<button class="go" data-a="continue">Continue saved game</button>':''}
+  <button data-a="new" data-m="-1">Two players, one screen</button>
+  <button data-a="online">Play online (live)</button><button data-a="msg">Play by message</button>
+  <p class="center">Or play the computer</p>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${LEVEL.map((l,m)=>`<button data-a="new" data-m="${m}">${l}</button>`).join('')}</div>`);
+}
+function rules(){
+  show(`<h2>How to play</h2><p>Hold the most victory points in the corners when all four are filled.</p>
+  <p><b>Each turn, do at least one, up to all four, in any order:</b></p>
+  <ul><li><b>King:</b> move one tile, any direction.</li><li><b>Promote:</b> raise one piece beside your King by one rank.</li><li><b>Move:</b> move one non-King piece one tile.</li><li><b>Summon:</b> place a scout beside your King.</li></ul>
+  <p>Higher value captures lower by moving onto it. Captured pieces return to reserve.</p>
+  <p>The number on each piece is its victory points: Scout 0, Soldier 1, Knight 2, Noble 3, Chancellor 4, King 5. Equal points is a draw.</p>
+  <p>Each side has 6 Scouts, 5 Soldiers, 4 Knights, 3 Nobles, 2 Chancellors and 1 King.</p>
+  <button class="go" data-a="close">Got it</button>`);
+}
+function result(){
+  const s=score(G.b),w=s[0]===s[1]?-1:s[0]>s[1]?0:1;
+  const you=G.kind==='bot'?0:remote()?G.me:null;
+  const title=w<0?'A draw':you===null?`${SIDE[w]} wins`:w===you?'You win':G.kind==='bot'?'The computer wins':'Your friend wins';
+  const code=G.kind==='msg'&&G.lastTurn.p===G.me?'<button data-a="code">Send the final move</button>':'';
+  show(`<h1>${title}</h1><div class="duo">${w===1?'':`<span class="bob">${icon(6)}</span>`}${w===0?'':`<span class="bob">${icon(12)}</span>`}</div>
+  <p class="center">Rose ${s[0]} VP · Sky ${s[1]} VP</p>${code}
+  <button class="go" data-a="close">View the board</button><button data-a="menu">Menu</button>`);
+}
+function begin(state){game++;stopWatch();G=state;busy=false;sel=null;summoning=false;redraw();render()}
+function newGame(m){
+  const first=Math.random()<0.5?0:1;
+  begin(fresh(m<0?'local':'bot',{cur:first,level:Math.max(m,0)}));busy=true;const g=game;
+  const who=m<0?`${SIDE[first]} goes first`:first?'The computer goes first':'You go first';
+  show(`<h2 class="center">Tossing the coin…</h2><div class="coin">${icon(first*6+6)}</div><p class="center" id="toss">&nbsp;</p>`);
+  setTimeout(()=>{if(g===game&&$('toss'))$('toss').textContent=who},1500);
+  setTimeout(()=>{if(g!==game)return;hide();busy=false;startTurn()},2700);
+}
+
+/* ===== Checking data that came from someone else ===== */
+function validBoard(b){
+  if(!Array.isArray(b)||b.length!==49||!b.every(v=>Number.isInteger(v)&&v>=0&&v<=12))return false;
+  return [0,1].every(p=>reserve(b,p).every(n=>n>=0)&&b.filter(v=>v===p*6+6).length===1);
+}
+function validTurn(t){
+  if(!t||!validBoard(t.before)||(t.p!==0&&t.p!==1)||!Array.isArray(t.path)||t.path.length>4)return false;
+  let b=t.before,f=0;
+  for(const a of t.path){if(!a||!actions(b,t.p,f).some(x=>x.type===a.type&&x.from===a.from&&x.to===a.to))return false;b=apply(b,a,t.p);f|=FLAG[a.type]}
+  return true;
+}
+const validState=d=>!!d&&validBoard(d.b)&&(d.cur===0||d.cur===1)&&Number.isInteger(d.n)&&(!d.lastTurn||validTurn(d.lastTurn));
+/* show a position received from the other player, animating their turn */
+async function receive(d){
+  const g=game;G.b=d.b.slice();G.cur=d.cur;G.n=d.n;G.lastTurn=d.lastTurn||null;G.over=!!isOver(G.b);G.f=0;G.path=[];G.start=G.b.slice();sel=null;summoning=false;
+  if(G.lastTurn&&G.lastTurn.path.length){redraw(G.lastTurn.before);await replay()}else{redraw();render()}
+  if(g!==game)return;save();
+  if(G.over){if(G.kind==='msg')store.del('kc3-msg');sfx('win');result()}else if(G.cur===G.me)sfx('turn');
+}
+
+/* ===== Live online play (your own free Firebase Realtime Database) ===== */
+const DBRE=/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)?\.(firebaseio\.com|firebasedatabase\.app)$/;
+const cleanUrl=u=>{u=String(u||'').trim().replace(/\/+$/,'');return DBRE.test(u)?u:''};
+const params=new URLSearchParams(location.search);
+const linkDb=cleanUrl(params.get('db')), linkRoom=/^[A-Z]{6}$/.test(params.get('g')||'')?params.get('g'):'';
+let dbUrl=cleanUrl(DATABASE_URL)||cleanUrl(store.get('kc-db'));
+let uid=store.get('kc-uid');if(!uid){uid=Math.random().toString(36).slice(2,12);store.set('kc-uid',uid)}
+let unwatch=null,latest=null;
+function stopWatch(){if(unwatch){unwatch();unwatch=null}}
+const room6=()=>Array.from({length:6},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');
+/* each game remembers which database it lives in */
+const myGames=()=>{try{return JSON.parse(store.get('kc-games'))||[]}catch(e){return []}};
+const remember=(id,url)=>store.set('kc-games',JSON.stringify([{id,url},...myGames().filter(g=>g.id!==id)].slice(0,8)));
+const forget=id=>store.set('kc-games',JSON.stringify(myGames().filter(g=>g.id!==id)));
+const gameUrl=id=>`${dbUrl}/games/${id}.json`;
+async function call(method,id,body){
+  const r=await fetch(gameUrl(id),{method,body:body===undefined?undefined:JSON.stringify(body)});
+  if(!r.ok)throw new Error(r.status);return r.json();
+}
+/* a stored game is {rose, sky, s: state as text} */
+const parse=doc=>{try{return Object.assign(JSON.parse(doc.s),{rose:doc.rose,sky:doc.sky||null})}catch(e){return null}};
+const record=()=>({b:G.b.slice(),cur:G.cur,n:G.n,lastTurn:G.lastTurn});
+const netError=()=>show(`<h2>Couldn't reach the game</h2><p>Check your connection and that the database rules have been published.</p>${G&&G.kind==='net'?'<button class="go" data-a="retry">Send my turn again</button>':''}<button data-a="menu">Menu</button>`);
+async function sendTurn(){
+  const g=game;
+  try{await call('PATCH',G.room,{s:JSON.stringify(record())})}catch(e){if(g===game)netError()}
+}
+function sync(){if(G&&G.kind==='net'&&latest&&!busy&&validState(latest)&&latest.n>G.n)receive(latest)}
+function watch(){
+  const g=game,room=G.room;latest=null;
+  const pull=async()=>{
+    let doc;try{doc=await call('GET',room)}catch(e){return}
+    if(g!==game)return;
+    if(!doc){show('<h2>Game removed</h2><button class="go" data-a="menu">Menu</button>');forget(room);return}
+    const d=parse(doc);if(!d)return;
+    if(!G.joined&&d.sky){G.joined=true;hide();render();if(G.cur===G.me)sfx('turn')}
+    latest=d;sync();
+  };
+  const es=new EventSource(gameUrl(room));
+  es.addEventListener('put',pull);es.addEventListener('patch',pull);
+  const wake=()=>{if(!document.hidden)pull()};
+  document.addEventListener('visibilitychange',wake);
+  const timer=setInterval(wake,15000);
+  unwatch=()=>{es.close();clearInterval(timer);document.removeEventListener('visibilitychange',wake)};
+}
+function enter(room,d){
+  if(!validState(d))return show('<h2>That game can’t be read</h2><button class="go" data-a="menu">Menu</button>');
+  remember(room,dbUrl);
+  begin(fresh('net',{room,me:d.rose===uid?0:1,joined:!!d.sky,n:d.n,cur:d.cur,b:d.b.slice(),start:d.b.slice(),lastTurn:d.lastTurn||null,over:!!isOver(d.b)}));
+  hide();watch();if(G.over)result();else if(!G.joined)invite();
+}
+const inviteLink=()=>`${location.origin}${location.pathname}?g=${G.room}&db=${encodeURIComponent(dbUrl)}`;
+function invite(){
+  show(`<h2>Invite your friend</h2><p>Send them this link. ${G.cur===G.me?'You go first once they join.':'They go first.'}</p>
+  <textarea id="code" readonly>${inviteLink()}</textarea>
+  <button class="go" data-a="share">Share link</button><button data-a="copy">Copy link</button><button data-a="close">Done</button>`);
+}
+function lobby(){
+  if(!dbUrl)return setup();
+  const mine=myGames().filter(g=>/^[A-Z]{6}$/.test(g.id)&&cleanUrl(g.url));
+  show(`<h2>Play online</h2><button class="go" data-a="host">Start a new online game</button>
+  ${mine.map(g=>`<div class="row"><button class="grow" data-a="open" data-r="${g.id}">Open game ${g.id}</button><button data-a="drop" data-r="${g.id}" aria-label="Remove game ${g.id}">✕</button></div>`).join('')}
+  <button data-a="setup">Change database address</button><button data-a="menu">Back</button>`);
+}
+function setup(note){
+  show(`<h2>Set up online play</h2><p>Paste your Firebase Realtime Database address. You only do this once.</p>
+  <textarea id="dburl" aria-label="Database address" placeholder="https://your-project-default-rtdb.asia-southeast1.firebasedatabase.app"></textarea>
+  <button class="go" data-a="savedb">Save</button><p role="alert">${note||''}</p><button data-a="menu">Back</button>`);
+}
+async function host(){
+  const room=room6(),d={b:startBoard(),cur:Math.random()<0.5?0:1,n:0,lastTurn:null};
+  try{await call('PUT',room,{rose:uid,s:JSON.stringify(d)})}catch(e){return netError()}
+  enter(room,Object.assign(d,{rose:uid,sky:null}));
+}
+async function open(room,url){
+  if(url)dbUrl=url;
+  try{
+    let doc=await call('GET',room);
+    if(!doc){forget(room);return show('<h2>That game no longer exists</h2><button class="go" data-a="menu">Menu</button>')}
+    if(doc.rose!==uid&&doc.sky!==uid){
+      if(doc.sky)return show('<h2>That game already has two players</h2><p>If you joined before, open the link in the same browser you used then.</p><button class="go" data-a="menu">Menu</button>');
+      await call('PATCH',room,{sky:uid});doc.sky=uid;
+    }
+    enter(room,parse(doc));
+  }catch(e){netError()}
+}
+
+/* ===== Play by message (works without edit access) ===== */
+const makeCode=()=>'KC7.'+btoa(JSON.stringify(Object.assign(record(),{id:G.room})));
+function codeSheet(){
+  const code=makeCode();
+  show(`<h2>Send this to your friend</h2><p>They open the game, tap Play by message and paste it.</p><textarea id="code" readonly>${code}</textarea>
+  <button class="go" data-a="copy">Copy code</button><button data-a="close">Done</button>`);
+}
+function msgSheet(note){
+  const saved=load('kc3-msg');
+  show(`<h2>Play by message</h2><p>Take turns by sending each other a code in any chat app.</p>
+  ${saved?`<button data-a="msgresume">Open my game ${/^[A-Z]{4}$/.test(saved.room)?saved.room:''}</button>`:''}
+  <button data-a="msgnew">Start a new game</button>
+  <textarea id="paste" placeholder="Paste your friend's code here" aria-label="Friend's code"></textarea>
+  <button class="go" data-a="load">Load code</button><p id="note" role="alert">${note||''}</p><button data-a="menu">Back</button>`);
+}
+function loadCode(text){
+  let d;try{d=JSON.parse(atob(text.replace(/\s+/g,'').replace(/^.*?KC7\./,'')))}catch(e){}
+  if(!validState(d)||!/^[A-Z]{4}$/.test(d.id))return msgSheet('That code didn’t work. Copy the whole thing and try again.');
+  const saved=load('kc3-msg');
+  if(saved&&saved.room===d.id&&d.n<=saved.n)return msgSheet('That’s an old code. Ask for the newest one.');
+  const me=saved&&saved.room===d.id?saved.me:isOver(d.b)?1-d.lastTurn.p:d.cur;
+  begin(fresh('msg',{room:d.id,me}));hide();receive(d);
+}
+function newMsg(){
+  const room=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');
+  const first=Math.random()<0.5?0:1;
+  begin(fresh('msg',{room,me:0,cur:first}));save();hide();
+  if(first===1)codeSheet();
+}
+
+$('sheet').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const a=b.dataset.a,r=b.dataset.r;
+  if(a==='new')newGame(+b.dataset.m);
+  else if(a==='menu')menu();
+  else if(a==='continue'){const s=load('kc3');if(!s)return menu();begin(s);G.b=G.start.slice();G.f=0;G.path=[];delete G.history[key(G.b)];redraw();hide();startTurn()}
+  else if(a==='online')lobby();
+  else if(a==='setup')setup();
+  else if(a==='savedb'){const u=cleanUrl($('dburl').value);if(!u)return setup('That doesn’t look like a Firebase database address. Copy the one starting with https://');dbUrl=u;store.set('kc-db',u);lobby()}
+  else if(a==='host'){b.disabled=true;host()}
+  else if(a==='join'){b.disabled=true;open(linkRoom,linkDb||dbUrl)}
+  else if(a==='open'){const g=myGames().find(g=>g.id===r);if(g)open(g.id,cleanUrl(g.url))}
+  else if(a==='drop'){if(b.textContent==='✕')b.textContent='Remove?';else{forget(r);lobby()}}
+  else if(a==='share'){const url=inviteLink();if(navigator.share)navigator.share({title:'Kings Corner',url}).catch(()=>{});else b.textContent='Use Copy link'}
+  else if(a==='retry'){hide();sendTurn()}
+  else if(a==='msg')msgSheet();
+  else if(a==='msgnew')newMsg();
+  else if(a==='msgresume'){const s=load('kc3-msg');if(!s)return msgSheet();begin(s);G.b=G.start.slice();G.f=0;G.path=[];redraw();render();hide()}
+  else if(a==='load')loadCode($('paste').value);
+  else if(a==='code')codeSheet();
+  else if(a==='copy'){const t=$('code');t.focus();t.select();const ok=()=>{b.textContent='Copied'};
+    (navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(ok,()=>{if(document.execCommand('copy'))ok();else b.textContent='Press and hold the code to copy'})}
+  else hide();
+});
+$('bMenu').onclick=menu;$('bRules').onclick=()=>{if(!$('toss')||$('over').hidden)rules()};
+const soundLabel=()=>{$('bSound').textContent=soundOn?'🔊':'🔇';$('bSound').setAttribute('aria-pressed',soundOn)};
+$('bSound').onclick=()=>{soundOn=!soundOn;store.set('kc-sound',soundOn?'on':'off');soundLabel();wake();sfx('turn')};soundLabel();
+$('bSummon').onclick=()=>{summoning=!summoning;sel=null;render()};
+$('bPromote').onclick=()=>{const a=legal().find(a=>a.type==='promote'&&a.to===sel);if(a)perform(a)};
+$('bUndo').onclick=()=>{G.b=G.start.slice();G.f=0;G.path=[];sel=null;summoning=false;redraw();save();render()};
+$('bReplay').onclick=replay;
+$('bEnd').onclick=endTurn;
+/* idle board behind the menu */
+G=fresh('local',{over:true});redraw();render();G=null;menu();
+if(linkRoom&&(linkDb||dbUrl))show(`<h1>Kings Corner</h1><p class="center">You've been invited to game ${linkRoom}.</p><button class="go" data-a="join">Join the game</button><button data-a="menu">Menu</button>`);
+</script>
+</body></html>
